@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>LedgerCore</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  :root { --bg:#0b0f14; --card:#131a22; --accent:#3ddc97; --danger:#ff5d5d; --text:#e8eef3; --muted:#8ea0ad; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); display:flex; justify-content:center; padding: 30px 16px; }
+  .wrap { width:100%; max-width: 780px; }
+  h1 { font-size: 1.6rem; margin-bottom:4px; }
+  p.sub { color: var(--muted); margin-top:0; }
+  .row { display:flex; gap: 16px; flex-wrap: wrap; }
+  .card { background: var(--card); border-radius: 14px; padding: 18px; flex:1; min-width: 280px; }
+  input, select { padding: 10px; border-radius: 8px; border: 1px solid #24303a; background: #0e141a; color: var(--text); margin-bottom: 8px; width:100%; }
+  button { padding: 10px 16px; border:none; border-radius:8px; background: var(--accent); color:#06110c; font-weight:600; cursor:pointer; width:100%; }
+  .log { font-size: .8rem; color: var(--muted); margin-top: 10px; max-height: 150px; overflow-y:auto; }
+  .trial { text-align:center; padding: 10px; border-radius:8px; margin-top: 12px; font-weight:600; }
+  .balanced { background: rgba(61,220,151,.12); color: var(--accent); }
+  .footer { text-align:center; color: var(--muted); font-size: .8rem; margin-top: 20px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🏦 LedgerCore</h1>
+  <p class="sub">Double-entry bookkeeping engine — every transaction must balance, enforced atomically.</p>
+
+  <div class="row">
+    <div class="card">
+      <h3>Create Account</h3>
+      <input id="accName" placeholder="Account name (e.g. Alice Checking)" />
+      <select id="accType">
+        <option value="asset">Asset</option>
+        <option value="liability">Liability</option>
+        <option value="equity">Equity</option>
+        <option value="revenue">Revenue</option>
+        <option value="expense">Expense</option>
+      </select>
+      <button onclick="createAccount()">Create Account</button>
+      <div class="log" id="accountLog"></div>
+    </div>
+    <div class="card">
+      <h3>Transfer Funds</h3>
+      <input id="fromAcc" type="number" placeholder="From account ID" />
+      <input id="toAcc" type="number" placeholder="To account ID" />
+      <input id="amount" type="number" placeholder="Amount" />
+      <button onclick="transfer()">Transfer</button>
+      <div class="log" id="transferLog"></div>
+      <div id="trialBanner" class="trial"></div>
+    </div>
+  </div>
+  <div class="footer">API: <code>http://localhost:8011</code></div>
+</div>
+
+<script>
+const API_BASE = "http://localhost:8011";
+
+async function createAccount() {
+  const name = document.getElementById("accName").value;
+  const type = document.getElementById("accType").value;
+  const res = await fetch(`${API_BASE}/accounts`, {
+    method: "POST", headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({ name, type, allow_overdraft: type !== "asset" ? false : false }),
+  });
+  const data = await res.json();
+  document.getElementById("accountLog").innerHTML += `<div>Created "${name}" -> ID ${data.account_id} (balance: ${data.balance})</div>`;
+}
+
+async function transfer() {
+  const from_account = parseInt(document.getElementById("fromAcc").value);
+  const to_account = parseInt(document.getElementById("toAcc").value);
+  const amount = parseFloat(document.getElementById("amount").value);
+  const res = await fetch(`${API_BASE}/transfer`, {
+    method: "POST", headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({ from_account, to_account, amount }),
+  });
+  const data = await res.json();
+  const log = document.getElementById("transferLog");
+  if (res.ok) {
+    log.innerHTML += `<div>Transferred ${amount} (tx #${data.transaction_id})</div>`;
+  } else {
+    log.innerHTML += `<div style="color:var(--danger)">Failed: ${data.detail}</div>`;
+  }
+  refreshTrialBalance();
+}
+
+async function refreshTrialBalance() {
+  const res = await fetch(`${API_BASE}/trial-balance`);
+  const data = await res.json();
+  const el = document.getElementById("trialBanner");
+  el.className = "trial " + (data.balanced ? "balanced" : "");
+  el.textContent = `Trial balance: Debits ${data.total_debits} = Credits ${data.total_credits} (${data.balanced ? "BALANCED" : "ERROR"})`;
+}
+
+refreshTrialBalance();
+</script>
+</body>
+</html>
